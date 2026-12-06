@@ -22,6 +22,14 @@ uv run --frozen avito-rank run --config configs/history_gpu.yaml
 
 Кэш появится в `cache`, а submission — в `runs\history-cpu\submission.parquet` или `runs\history-gpu\submission.parquet`. Установка `uv`, проверка на синтетических данных и перенос модели описаны в [инструкции для Windows](docs/training.md#windows).
 
+## Быстрый прогон на реальных данных
+
+```powershell
+uv run --frozen avito-rank quick --device GPU
+```
+
+Команда читает префикс из `data/competition`, обучает до 10 деревьев на 512 лентах train и считает NDCG на 128 лентах val. Модель и метрики сохраняются в `runs/quick-gpu`. Без указания устройства используется CPU и каталог `runs/quick-cpu`. Подробности в [инструкции по быстрому прогону](docs/training.md#быстрый-прогон-на-реальных-данных).
+
 ## Установка и быстрый тест
 
 Поддерживаются Windows x64 и Linux x64, Python 3.11 и uv 0.12.15 или новее. Ниже приведены команды для Bash из корня репозитория.
@@ -57,6 +65,7 @@ uv run avito-rank run --config configs/history_gpu.yaml \
 | `predict` | Из bundle и test или test-кэша строит проверенный submission. |
 | `validate-submission` | Сверяет готовый Parquet с шаблоном по точному множеству ключей. |
 | `run` | Выполняет все стадии до валидного submission. |
+| `quick` | Обучает модель на маленькой выборке и показывает NDCG на val. |
 
 В `--run-dir` сохраняются `model/`, `metrics.json`, `validation_predictions.parquet`, `submission.parquet`, `run.json` и `run.log`. При включённых snapshots рядом создаётся `catboost/`. Кэш каждого split находится в `<cache-dir>/<split>/<cache-key>/`. Для обучения из перенесённых кэшей достаточно указать их manifest.
 

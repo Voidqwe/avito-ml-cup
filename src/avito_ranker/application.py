@@ -21,10 +21,20 @@ from avito_ranker.bundle import (
     save_bundle,
 )
 from avito_ranker.cache import Cache, prepare_cache
-from avito_ranker.config import Limits, Settings
+from avito_ranker.config import FingerprintMode, Limits, ModelConfig, Settings
 from avito_ranker.data import Source, require_inputs, sample_path, validate_source_keys
-from avito_ranker.domain import Column, Contract, DType, FeatureGroup, Metric, RankerError, Split, Stage
-from avito_ranker.evaluation import EvaluationReport, Evaluator
+from avito_ranker.domain import (
+    Column,
+    Contract,
+    Device,
+    DType,
+    FeatureGroup,
+    Metric,
+    RankerError,
+    Split,
+    Stage,
+)
+from avito_ranker.evaluation import EvaluationReport, Evaluator, MetricSummary
 from avito_ranker.features import FeatureArtifacts, fit_state
 from avito_ranker.model import Hardware, check_device, check_snapshot, fit_ranker, raw_scores
 from avito_ranker.storage import FeedIndex, atomic_file, exclusive_lock, key_database, write_json
@@ -71,6 +81,13 @@ class RunReport(Contract):
     cache_manifests: dict[Split, Path]
     validation: EvaluationReport
     durations_seconds: dict[str, float]
+
+
+class QuickReport(Contract):
+    run_dir: Path
+    train_feeds: int
+    validation: MetricSummary
+    elapsed_seconds: float
 
 
 def _free_disk(path: Path) -> int:
@@ -207,6 +224,18 @@ def prepare(
     if Split.TRAIN not in splits and not (state_manifest or model_dir):
         raise RankerError("preparing val/test requires --state-manifest from train or --model-dir")
     sources = _sources(settings, splits)
+    caches = _prepare_caches(settings, sources, report, state_manifest=state_manifest, model_dir=model_dir)
+    return {split: cache.path for split, cache in caches.items()}
+
+
+def _prepare_caches(
+    settings: Settings,
+    sources: dict[Split, Source],
+    report: Progress,
+    *,
+    state_manifest: Path | None = None,
+    model_dir: Path | None = None,
+) -> dict[Split, Cache]:
     signatures = {split: source.stat_signature() for split, source in sources.items()}
     _check_raw_ids(settings, sources)
     if state_manifest:
@@ -221,7 +250,7 @@ def prepare(
     results = {}
     for split, source in sources.items():
         _check_source_signature(source, signatures[split])
-        results[split] = prepare_cache(settings, source, features, report).path
+        results[split] = prepare_cache(settings, source, features, report)
     return results
 
 
@@ -342,6 +371,54 @@ def train(
             settings, Cache(train_manifest), Cache(val_manifest), hardware, report, {}, resume=resume
         )
     return bundle
+
+
+def quick(settings: Settings, device: Device, progress: Progress) -> QuickReport:
+    """Train and score a small prefix of the real train and validation splits."""
+    started = perf_counter()
+    limits = Limits(train=512, val=128)
+    model = ModelConfig(
+        device=device,
+        gpu_ram_part=0.8 if device is Device.GPU else None,
+        devices=(0,) if device is Device.GPU else None,
+        iterations=10,
+        depth=4,
+        log_period=1,
+    )
+    settings = settings.model_copy(
+        update={
+            "limits": limits,
+            "model": model,
+            "cache_dir": settings.cache_dir / "quick",
+            "fingerprint_mode": FingerprintMode.STAT,
+        }
+    )
+    hardware = check_device(model)
+    splits = (Split.TRAIN, Split.VAL)
+    require_inputs(settings.data_dir, splits)
+    sources = {
+        split: Source(settings.data_dir, split, prefix_limit=limits.for_split(split)) for split in splits
+    }
+    with _owned_run(settings.run_dir, progress) as report:
+        report(f"Quick {device} run: up to {limits.train} train feeds and {limits.val} validation feeds")
+        prepare_started = perf_counter()
+        caches = _prepare_caches(settings, sources, report)
+        prepared = perf_counter() - prepare_started
+        _, evaluation = _train(
+            settings,
+            caches[Split.TRAIN],
+            caches[Split.VAL],
+            hardware,
+            report,
+            {Stage.PREPARE.value: prepared},
+            resume=False,
+        )
+    return QuickReport(
+        run_dir=settings.run_dir,
+        train_feeds=caches[Split.TRAIN].manifest.feeds,
+        validation=evaluation.overall,
+        elapsed_seconds=perf_counter() - started,
+    )
 
 
 def evaluate(settings: Settings, model_dir: Path, val_manifest: Path, progress: Progress) -> EvaluationReport:

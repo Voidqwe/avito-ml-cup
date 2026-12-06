@@ -38,3 +38,6 @@ jobs:
           uv run --no-sync python -c "from pathlib import Path; from avito_ranker.smoke import generate_competition; generate_competition(Path('data/competition'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --frozen avito-rank run --config configs/history_cpu.yaml
+      - name: Run quick validation from the Windows project root
+        if: runner.os == 'Windows'
+        run: uv run --frozen avito-rank quick

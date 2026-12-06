@@ -38,6 +38,22 @@ uv run --frozen avito-rank validate-submission --submission runs/history-cpu/sub
 
 Для сборок Windows x64 при ошибке импорта DLL установите Microsoft Visual C++ Redistributable x64. Обучению на NVIDIA GPU нужен поддерживаемый драйвер. [Документация PyArrow](https://arrow.apache.org/docs/python/install.html), [требования CatBoost](https://catboost.ai/docs/en/concepts/python-installation)
 
+## Быстрый прогон на реальных данных
+
+```powershell
+# NVIDIA GPU
+uv run --frozen avito-rank quick --device GPU
+
+# CPU
+uv run --frozen avito-rank quick
+```
+
+Для быстрого прогона достаточно `train` и `val` в `data\competition`. Используются до 512 лент train и до 128 лент val, глубина 4 и 10 итераций CatBoost. Читаются первые Parquet-части, нужные для префикса каждой выборки, а отпечаток memmap проверяется по размеру и mtime. В кэше прогона отмечается ограниченный отбор.
+
+В консоли появятся NDCG, NDCG@10 и NDCG@30. В `runs\quick-gpu` или `runs\quick-cpu` сохраняются модель, `metrics.json` и `validation_predictions.parquet`. Для повтора выберите новый каталог, например `--run-dir runs/quick-gpu-02`. Прогон рассчитан на короткую проверку после установки зависимостей. Время зависит от диска и устройства.
+
+Полное обучение запускается отдельной командой `avito-rank run` с полным пресетом. Для оценки качества используйте метрики полного val.
+
 ## Linux
 
 ```bash

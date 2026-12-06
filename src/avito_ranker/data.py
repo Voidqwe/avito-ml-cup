@@ -154,15 +154,15 @@ def _check_input_schema(schema: pa.Schema, path: Path, split: Split) -> None:
 
 
 class Source:
-    def __init__(self, root: Path, split: Split):
+    def __init__(self, root: Path, split: Split, *, prefix_limit: int | None = None):
         require_inputs(root, (split,))
         self.root = root
         self.split = split
-        self.paths = _paths(root, split)
+        self.paths: list[Path] = []
         self.store = EmbeddingStore(root / split)
         self.schemas: dict[Path, str] = {}
         self.total_feeds = 0
-        for path in self.paths:
+        for path in _paths(root, split):
             try:
                 with pq.ParquetFile(path) as file:
                     _check_input_schema(file.schema_arrow, path, split)
@@ -170,6 +170,9 @@ class Source:
                     self.total_feeds += file.metadata.num_rows
             except pa.ArrowException as error:
                 raise RankerError(f"{split} {path}: {error}") from error
+            self.paths.append(path)
+            if prefix_limit is not None and self.total_feeds >= prefix_limit:
+                break
         if not self.total_feeds:
             raise RankerError(f"{split} {root / split / IMPRESSIONS}: no feeds")
 

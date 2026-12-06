@@ -16,7 +16,7 @@ from rich.console import Console
 
 from avito_ranker import application
 from avito_ranker.config import load_settings
-from avito_ranker.domain import RankerError, Split
+from avito_ranker.domain import Device, RankerError, Split
 from avito_ranker.smoke import smoke as smoke_pipeline
 from avito_ranker.submission import validate_submission as check_submission
 
@@ -189,6 +189,22 @@ def run(
             config, data_dir=data_dir, cache_dir=cache_dir, run_dir=run_dir, threads=threads
         )
         _show(application.run(settings, _progress, dry_run=dry_run, resume=resume))
+
+
+@app.command()
+def quick(
+    device: Annotated[
+        Device, typer.Option(case_sensitive=False, help="Device for trial training.")
+    ] = Device.CPU,
+    data_dir: DataDir = None,
+    run_dir: RunDir = None,
+    threads: Threads = None,
+) -> None:
+    """Train on a short prefix of real data and print validation NDCG."""
+    with _errors():
+        directory = run_dir or Path("runs") / f"quick-{device.value.lower()}"
+        settings = load_settings(data_dir=data_dir, run_dir=directory, threads=threads)
+        _show(application.quick(settings, device, _progress))
 
 
 @app.command()

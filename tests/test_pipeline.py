@@ -23,7 +23,7 @@ from avito_ranker.domain import (
     group_ranges,
 )
 from avito_ranker.model import SNAPSHOT_NAME, check_device, check_snapshot, fit_ranker
-from avito_ranker.smoke import smoke
+from avito_ranker.smoke import generate_competition, smoke
 from avito_ranker.storage import sha256
 
 
@@ -252,6 +252,40 @@ def test_inspect_json_survives_ascii_pipes(completed):
     assert result.exit_code == 0, result.output
     assert result.stdout.isascii()
     assert json.loads(result.stdout)["sample"] == str(sample_path(data))
+
+
+def test_quick_scores_only_the_real_train_and_validation_prefixes(tmp_path, monkeypatch):
+    data = tmp_path / "data" / "competition"
+    generate_competition(data)
+    for split, count, start in ((Split.TRAIN, 512, 1000), (Split.VAL, 128, 10_000)):
+        impressions = data / split / IMPRESSIONS
+        first = impressions / "part-000.parquet"
+        table = pq.read_table(first)
+        rows = table.take(np.arange(count) % table.num_rows)
+        ids = pa.array(range(start, start + count), type=pa.int32())
+        rows = rows.set_column(rows.schema.get_field_index(Column.FEED_ID), Column.FEED_ID, ids)
+        pq.write_table(rows, first)
+        (impressions / "part-001.parquet").write_bytes(b"Outside quick input prefix")
+    shutil.rmtree(data / Split.TEST)
+    sample_path(data).unlink()
+
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["quick"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["train_feeds"] == 512
+    assert report["validation"]["feeds"] == 128
+    assert 0 <= report["validation"]["metrics"]["ndcg"] <= 1
+    output = tmp_path / "runs" / "quick-cpu"
+    bundle = load_bundle(output / "model")
+    assert output.joinpath("metrics.json").is_file()
+    assert pq.read_metadata(output / "validation_predictions.parquet").num_rows == 128 * 6
+    for split, artifact in bundle.metadata.training_inputs.items():
+        assert artifact.identity.selection.debug
+        assert artifact.identity.inputs.mode is FingerprintMode.STAT
+        assert [item.path for item in artifact.identity.inputs.files if item.input_schema] == [
+            f"{split}/impressions/part-000.parquet"
+        ]
 
 
 def test_cli_commands_and_invalid_config(tmp_path):
