@@ -1,6 +1,44 @@
 # Запуск на обучающей машине
 
-## Получение ветки и установка
+## Windows
+
+В PowerShell установите `uv`, если его ещё нет, и откройте новое окно терминала. Для клонирования проекта также нужен Git. [Установка uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+```powershell
+winget install --id=astral-sh.uv -e
+git clone --branch codex/ranking-pipeline --single-branch https://github.com/Voidqwe/avito-ml-cup.git
+Set-Location avito-ml-cup
+```
+
+Для уже скачанного проекта откройте PowerShell в его корне. Распакуйте данные так, чтобы каталог `data\competition` содержал `train`, `val`, `test` и `sample_submission.parquet`. Каждый пресет использует этот путь и автоматически создаёт каталоги кэша и результатов. `uv run --frozen` подготавливает `.venv` с Python 3.11 и зависимостями из lockfile.
+
+```powershell
+# CPU
+uv run --frozen avito-rank run --config configs/history_cpu.yaml
+
+# NVIDIA GPU
+uv run --frozen avito-rank run --config configs/history_gpu.yaml
+```
+
+Результаты находятся в `runs\history-cpu` или `runs\history-gpu`. Для новой попытки после завершённого запуска задайте другой `--run-dir`, например `--run-dir runs/history-cpu-02`. Для проверки конфигурации и путей добавьте `--dry-run`.
+
+При синтетической проверке рабочий каталог создаётся во временной папке Windows. Данные соревнования в этом режиме не требуются.
+
+```powershell
+$smoke = Join-Path $env:TEMP "avito-smoke-$([guid]::NewGuid().ToString('N'))"
+uv run --frozen avito-rank smoke --work-dir $smoke --config configs/smoke.yaml
+```
+
+Для отдельного предсказания из bundle, лежащего в проекте, укажите путь к выбранной модели.
+
+```powershell
+uv run --frozen avito-rank predict --model-dir runs/history-cpu/model --output runs/history-cpu/submission-new.parquet
+uv run --frozen avito-rank validate-submission --submission runs/history-cpu/submission-new.parquet --sample data/competition/sample_submission.parquet
+```
+
+Для сборок Windows x64 при ошибке импорта DLL установите Microsoft Visual C++ Redistributable x64. Обучению на NVIDIA GPU нужен поддерживаемый драйвер. [Документация PyArrow](https://arrow.apache.org/docs/python/install.html), [требования CatBoost](https://catboost.ai/docs/en/concepts/python-installation)
+
+## Linux
 
 ```bash
 git clone --branch codex/ranking-pipeline --single-branch https://github.com/Voidqwe/avito-ml-cup.git

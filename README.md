@@ -6,9 +6,25 @@
 - [Контракты, кэши, артефакты и потребление памяти](docs/architecture.md)
 - [Словарь признаков и формулы](docs/features.md)
 
+## Запуск на Windows из корня проекта
+
+Положите распакованный датасет в `data\competition`. В PowerShell из корня проекта выполните команду для CPU. При первом запуске `uv` установит Python 3.11 и зависимости из `uv.lock`.
+
+```powershell
+uv run --frozen avito-rank run --config configs/history_cpu.yaml
+```
+
+Для обучения на NVIDIA GPU используйте GPU-пресет.
+
+```powershell
+uv run --frozen avito-rank run --config configs/history_gpu.yaml
+```
+
+Кэш появится в `cache`, а submission — в `runs\history-cpu\submission.parquet` или `runs\history-gpu\submission.parquet`. Установка `uv`, проверка на синтетических данных и перенос модели описаны в [инструкции для Windows](docs/training.md#windows).
+
 ## Установка и быстрый тест
 
-Основная среда — Linux, Python 3.11 и uv 0.12.15 или новее. Команды выполняются из корня репозитория.
+Поддерживаются Windows x64 и Linux x64, Python 3.11 и uv 0.12.15 или новее. Ниже приведены команды для Bash из корня репозитория.
 
 ```bash
 uv sync --frozen

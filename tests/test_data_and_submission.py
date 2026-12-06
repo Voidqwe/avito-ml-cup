@@ -75,10 +75,11 @@ def test_duplicate_feed_ids_even_outside_debug_limit(competition, tmp_path, acro
 
 
 def test_inputs_report_missing_paths(competition):
-    with pytest.raises(
-        RankerError, match=r"train/impressions/part-\*.parquet[\s\S]*test/item_embeddings/data.meta"
-    ):
-        require_inputs(competition / "missing", tuple(Split), sample=True)
+    missing = competition / "missing"
+    with pytest.raises(RankerError, match="Missing competition inputs") as error:
+        require_inputs(missing, tuple(Split), sample=True)
+    assert str(missing / "train" / "impressions" / "part-*.parquet") in str(error.value)
+    assert str(missing / "test" / "item_embeddings" / "data.meta") in str(error.value)
 
 
 def _submission(path, feeds, items, scores, schema=SUBMISSION_SCHEMA):

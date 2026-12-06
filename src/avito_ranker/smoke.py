@@ -161,6 +161,8 @@ def smoke(work_dir: Path, config: Path | None, progress: Progress) -> SmokeRepor
     replay = relocated / "submission.parquet"
     command = [
         sys.executable,
+        "-X",
+        "utf8",
         "-m",
         "avito_ranker",
         "predict",
@@ -176,7 +178,9 @@ def smoke(work_dir: Path, config: Path | None, progress: Progress) -> SmokeRepor
         str(replay),
     ]
     progress("Reloading the relocated bundle and scoring test in a fresh Python process")
-    process = subprocess.run(command, cwd=relocated, capture_output=True, text=True, timeout=120, check=False)
+    process = subprocess.run(
+        command, cwd=relocated, capture_output=True, encoding="utf-8", timeout=120, check=False
+    )
     if process.returncode:
         raise RankerError(f"portable bundle replay failed with code {process.returncode}\n{process.stderr}")
     if not pq.read_table(result.submission).equals(pq.read_table(replay)):

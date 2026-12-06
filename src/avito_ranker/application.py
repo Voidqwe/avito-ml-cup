@@ -1,6 +1,5 @@
 """Composition of the command-line pipeline stages."""
 
-import os
 import shutil
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -11,6 +10,7 @@ from time import perf_counter
 import pyarrow as pa
 import pyarrow.parquet as pq
 from catboost import CatBoostRanker
+from psutil import virtual_memory
 
 from avito_ranker.bundle import (
     METRICS_FILE,
@@ -73,17 +73,10 @@ class RunReport(Contract):
     durations_seconds: dict[str, float]
 
 
-def _available_ram() -> int:
-    meminfo = Path("/proc/meminfo")
-    if meminfo.is_file():
-        for line in meminfo.read_text().splitlines():
-            if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) * 1024
-    return int(os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"))
-
-
 def _free_disk(path: Path) -> int:
     while not path.exists():
+        if path.parent == path:
+            raise RankerError(f"{path}: drive or filesystem root is not accessible")
         path = path.parent
     return shutil.disk_usage(path).free
 
@@ -162,7 +155,7 @@ def _inspect(
         )
     return Inspection(
         hardware=hardware,
-        available_ram_bytes=_available_ram(),
+        available_ram_bytes=virtual_memory().available,
         free_disk_bytes={
             str(path): _free_disk(path) for path in (settings.data_dir, settings.cache_dir, settings.run_dir)
         },

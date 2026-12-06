@@ -33,7 +33,7 @@ def quiet(_: str) -> None:
 
 @pytest.fixture(scope="module")
 def completed(tmp_path_factory):
-    path = tmp_path_factory.mktemp("ranking")
+    path = tmp_path_factory.mktemp("ranking") / "проверка с пробелом"
     result = smoke(path, None, quiet)
     return path, result
 
@@ -243,6 +243,15 @@ def test_dry_run_and_prepare_state_requirements(completed, tmp_path):
     with pytest.raises(RankerError, match="debug test cache"):
         predict(settings, result.run.model_dir, output, quiet, test_manifest=built[Split.TEST])
     assert not output.exists()
+
+
+def test_inspect_json_survives_ascii_pipes(completed):
+    fixture, _ = completed
+    data = fixture / "competition"
+    result = CliRunner().invoke(app, ["inspect", "--data-dir", str(data)])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.isascii()
+    assert json.loads(result.stdout)["sample"] == str(sample_path(data))
 
 
 def test_cli_commands_and_invalid_config(tmp_path):

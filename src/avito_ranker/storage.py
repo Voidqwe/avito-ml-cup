@@ -1,10 +1,11 @@
 """Local filesystem primitives for publishing and validating artifacts."""
 
-import fcntl
+import errno
 import hashlib
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -14,6 +15,11 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from avito_ranker.domain import RankerError, Split
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 Model = TypeVar("Model", bound=BaseModel)
 
@@ -50,6 +56,8 @@ def atomic_file(path: Path, *, replace: bool = False) -> Iterator[Path]:
         yield temporary
         if replace:
             temporary.replace(path)
+        elif sys.platform == "win32":
+            temporary.rename(path)
         else:
             os.link(temporary, path)
     finally:
@@ -64,12 +72,23 @@ def write_json(path: Path, model: BaseModel, *, replace: bool = False) -> None:
 @contextmanager
 def exclusive_lock(path: Path) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as file:
+    with path.open("a+b") as file:
         try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
+            if sys.platform == "win32":
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
             raise RankerError(f"Another process is using {path}") from error
-        yield
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 @contextmanager
@@ -77,8 +96,8 @@ def atomic_directory(path: Path) -> Iterator[Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise FileExistsError(path)
-    with tempfile.TemporaryDirectory(dir=path.parent, prefix=f".{path.name}.") as scratch:
-        staging = Path(scratch) / path.name
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".stage.") as scratch:
+        staging = Path(scratch) / "content"
         staging.mkdir()
         yield staging
         staging.rename(path)

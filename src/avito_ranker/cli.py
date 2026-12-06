@@ -42,7 +42,7 @@ def _progress(message: str) -> None:
 
 
 def _show(result: BaseModel) -> None:
-    console.print_json(data=result.model_dump(mode="json"))
+    console.print_json(data=result.model_dump(mode="json"), ensure_ascii=True)
 
 
 @contextmanager
@@ -96,7 +96,9 @@ def prepare(
     with _errors():
         settings = load_settings(config, data_dir=data_dir, cache_dir=cache_dir)
         manifests = application.prepare(settings, split or tuple(Split), _progress, state_manifest, model_dir)
-        console.print_json(data={part.value: str(path) for part, path in manifests.items()})
+        console.print_json(
+            data={part.value: str(path) for part, path in manifests.items()}, ensure_ascii=True
+        )
 
 
 @app.command()

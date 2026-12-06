@@ -145,6 +145,7 @@ def save_bundle(
             "catboost",
             "numpy",
             "pandas",
+            "psutil",
             "pyarrow",
             "pydantic",
             "pydantic-settings",

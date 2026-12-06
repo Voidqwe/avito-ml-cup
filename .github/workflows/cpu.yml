@@ -9,7 +9,12 @@ permissions:
 
 jobs:
   checks:
-    runs-on: ubuntu-24.04
+    name: CPU checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -24,3 +29,12 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync mypy
       - run: uv run --no-sync pytest
+      - name: Run from the project root with Windows defaults
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AVITO_RANKER_MODEL__ITERATIONS: "4"
+        run: |
+          uv run --no-sync python -c "from pathlib import Path; from avito_ranker.smoke import generate_competition; generate_competition(Path('data/competition'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --frozen avito-rank run --config configs/history_cpu.yaml
