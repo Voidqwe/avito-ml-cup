@@ -1,0 +1,9 @@
+data_dir: ../data/competition
+cache_dir: ../cache
+run_dir: ../runs/baseline-cpu
+features:
+  groups: [base]
+model:
+  device: CPU
+  snapshots:
+    enabled: true

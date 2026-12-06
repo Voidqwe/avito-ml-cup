@@ -1,0 +1,18 @@
+data_dir: ../runs/smoke/competition
+cache_dir: ../runs/smoke/cache
+run_dir: ../runs/smoke/run
+model:
+  device: CPU
+  iterations: 6
+  depth: 3
+  early_stopping_rounds: 3
+  use_best_model: false
+  log_period: 1
+resources:
+  threads: 2
+  read_batch_feeds: 2
+  shard_feeds: 3
+  shard_rows: 18
+  similarity_rows: 3
+  validation_batch_rows: 7
+  inspect_sample_feeds: 3

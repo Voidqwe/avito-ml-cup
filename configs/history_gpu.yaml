@@ -1,0 +1,9 @@
+data_dir: ../data/competition
+cache_dir: ../cache
+run_dir: ../runs/history-gpu
+model:
+  device: GPU
+  devices: [0]
+  gpu_ram_part: 0.8
+  snapshots:
+    enabled: true

@@ -1,0 +1,7 @@
+data_dir: ../data/competition
+cache_dir: ../cache
+run_dir: ../runs/history-cpu
+model:
+  device: CPU
+  snapshots:
+    enabled: true
